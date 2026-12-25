@@ -338,7 +338,7 @@ impl UnresolvedDeclarations {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ReferenceChain {
     pub concrete: SpannedReference,
     /// aliases in order of closeness to concrete reference
@@ -727,11 +727,14 @@ impl Declarations {
 
             return Ok(());
         }
+        // dbg!(std::backtrace::Backtrace())
+        dbg!(&expected);
+        dbg!(&found);
 
         Err(Error {
             kind: errors::Kind::MismatchedTypes {
-                expected: expected.concrete.clone(),
-                found: found.concrete.clone(),
+                expected: expected.clone(),
+                found: found.clone(),
             },
             span: found.concrete.span,
         })

@@ -1,4 +1,4 @@
-use crate::declarations::SpannedReference;
+use crate::declarations::{ReferenceChain, SpannedReference};
 use ariadne::{Label, Report, ReportKind, Source};
 use tokenizer::Span;
 
@@ -55,8 +55,8 @@ pub enum Kind {
         field: String,
     },
     MismatchedTypes {
-        expected: SpannedReference,
-        found: SpannedReference,
+        expected: ReferenceChain,
+        found: ReferenceChain,
     },
     MismatchedLengths {
         expected: u32,
@@ -103,10 +103,25 @@ impl Kind {
     fn labels<'a>(&self, filename: &'a str, span: Span) -> Vec<Label<(&'a str, Span)>> {
         match self {
             Self::MismatchedTypes { expected, found } => {
-                vec![
-                    Label::new((filename, expected.span.clone())).with_message("expected this"),
-                    Label::new((filename, found.span.clone())).with_message("found this"),
-                ]
+                let mut labels = Vec::new();
+                labels.push(
+                    Label::new((filename, expected.concrete.span.clone()))
+                        .with_message("expected this"),
+                );
+                for layer in &expected.aliases {
+                    labels.push(
+                        Label::new((filename, layer.span.clone())).with_message("as aliased here"),
+                    )
+                }
+                labels.push(
+                    Label::new((filename, found.concrete.span.clone())).with_message("found this"),
+                );
+                for layer in &found.aliases {
+                    labels.push(
+                        Label::new((filename, layer.span.clone())).with_message("as aliased here"),
+                    )
+                }
+                labels
             }
             _ => vec![Label::new((filename, span)).with_message(format!("{self:?}"))],
         }
