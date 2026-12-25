@@ -29,7 +29,7 @@ pub struct ScopeId(usize);
 
 pub const TOP_LEVEL_SCOPE: ScopeId = ScopeId(0);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SpannedReference {
     pub id: Id,
     pub generics: Spanned<Vec<Self>>,
@@ -90,7 +90,7 @@ pub enum Declaration {
 
 #[derive(Debug)]
 struct ResolvedReferenceMap<V> {
-    map: HashMap<Reference, V>,
+    map: HashMap<SpannedReference, V>,
 }
 
 impl<V> ResolvedReferenceMap<V> {
@@ -98,21 +98,30 @@ impl<V> ResolvedReferenceMap<V> {
         let mut new_map = HashMap::new();
         for (reference, value) in self.map.drain() {
             let reference = declarations.resolve(&reference);
-            new_map.insert(reference, value);
+            new_map.insert(reference.concrete, value);
         }
         self.map = new_map;
     }
 
-    fn insert(&mut self, reference: &Reference, value: V, declarations: &UnresolvedDeclarations) {
+    fn insert(
+        &mut self,
+        reference: &SpannedReference,
+        value: V,
+        declarations: &UnresolvedDeclarations,
+    ) {
         self.normalize(declarations);
         let reference = declarations.resolve(reference);
-        self.map.insert(reference, value);
+        self.map.insert(reference.concrete, value);
     }
 
-    fn get(&mut self, reference: &Reference, declarations: &UnresolvedDeclarations) -> Option<&V> {
+    fn get(
+        &mut self,
+        reference: &SpannedReference,
+        declarations: &UnresolvedDeclarations,
+    ) -> Option<&V> {
         self.normalize(declarations);
         let reference = declarations.resolve(reference);
-        self.map.get(&reference)
+        self.map.get(&reference.concrete)
     }
 
     fn new() -> Self {
@@ -198,9 +207,9 @@ impl UnresolvedDeclarations {
         self.get(id).is_some()
     }
 
-    pub fn get_initialised_length(&self, id: Id, span: &Span) -> Result<u32, Error> {
-        self.get_length(id)?.ok_or_else(|| Error {
-            span: span.clone(),
+    pub fn get_initialised_length(&self, id: Spanned<Id>) -> Result<u32, Error> {
+        self.get_length(id.value)?.ok_or_else(|| Error {
+            span: id.span.clone(),
             kind: errors::Kind::CannotInferType,
         })
     }
@@ -220,14 +229,14 @@ impl UnresolvedDeclarations {
                 },
             }),
             Declaration::Alias(alias) => {
-                let reference = self.resolve(&alias.despan());
-                if reference.generics.is_empty() {
-                    self.get_length(reference.id)
+                let reference = self.resolve(&alias);
+                if reference.concrete.generics.value.is_empty() {
+                    self.get_length(reference.concrete.id)
                 } else {
                     Err(Error {
                         span: alias.span.clone(),
                         kind: errors::Kind::MismatchedGenericArguments {
-                            arguments: reference.generics.len(),
+                            arguments: reference.concrete.generics.value.len(),
                             parameters: 0,
                             declaration: todo!("find generic parameters span"),
                         },
@@ -240,10 +249,12 @@ impl UnresolvedDeclarations {
     pub fn check_length(&mut self, expected: u32, found: Spanned<Id>) -> Result<(), Error> {
         let span = found.span;
         let found = self
-            .resolve(&Reference {
+            .resolve(&SpannedReference {
                 id: found.value,
-                generics: Vec::new(),
+                generics: Vec::new().spanned(span.end..span.end),
+                span: span.clone(),
             })
+            .concrete
             .id;
         if let Some(found) = self.get_length(found)? {
             if found == expected {
@@ -456,7 +467,7 @@ impl Declarations {
     }
 
     pub fn insert_layout(&mut self, reference: &SpannedReference) -> Result<Option<Layout>, Error> {
-        if let Some(layout) = self.layouts.get(&reference.despan(), &self.unresolved) {
+        if let Some(layout) = self.layouts.get(&reference, &self.unresolved) {
             return Ok(Some(layout.clone()));
         }
 
@@ -496,7 +507,7 @@ impl Declarations {
                         layout::Field {
                             type_ref: type_ref.clone(),
                             offset: Offset32::new(i32::try_from(offset).map_err(|_| Error {
-                                span: type_ref.span,
+                                span: type_ref.span.clone(),
                                 kind: errors::Kind::StructTooBig,
                             })?),
                         },
@@ -527,7 +538,7 @@ impl Declarations {
                     parser::Length::Ident(ident) => {
                         let id = self
                             .unresolved
-                            .lookup(&ident.spanned(array.length.span), scope)?;
+                            .lookup(&ident.spanned(array.length.span.clone()), scope)?;
                         id
                     }
                     parser::Length::Literal(length) => {
@@ -535,7 +546,7 @@ impl Declarations {
                     }
                 };
                 Layout::Array(Array {
-                    length,
+                    length: length.spanned(array.length.span),
                     element_type,
                     generics_span,
                 })
@@ -553,30 +564,35 @@ impl Declarations {
         };
 
         self.layouts
-            .insert(&reference.despan(), layout.clone(), &self.unresolved);
+            .insert(&reference, layout.clone(), &self.unresolved);
         Ok(Some(layout))
     }
 
-    pub fn get_function(&mut self, reference: &Reference) -> Option<&Arc<Function>> {
+    pub fn get_function(&mut self, reference: &SpannedReference) -> Option<&Arc<Function>> {
         self.concrete_functions.get(reference, &self.unresolved)
     }
 
-    pub fn make_generic_arguments(&mut self, function_id: Id) -> Vec<SpannedReference> {
+    pub fn make_generic_arguments(&mut self, function_id: Id) -> Spanned<Vec<SpannedReference>> {
         let declaration = self
             .unresolved
             .get(function_id)
             .unwrap_or_else(|| todo!("internal error?"));
 
-        let spans = match declaration {
+        let (spans, span) = match declaration {
             Declaration::Resolved(declaration, _) => match declaration {
-                parser::Declaration::Function(function) => function
-                    .generic_parameters
-                    .value
-                    .generics
-                    .iter()
-                    .map(|generic| generic.span.clone())
-                    .collect(),
-                parser::Declaration::ExternFunction(_) => Vec::new(),
+                parser::Declaration::Function(function) => {
+                    let Spanned { span, value } = &function.generic_parameters;
+                    let generic_spans = value
+                        .generics
+                        .iter()
+                        .map(|generic| generic.span.clone())
+                        .collect();
+                    (generic_spans, span.clone())
+                }
+                parser::Declaration::ExternFunction(function) => {
+                    let name_span = function.name.span.clone();
+                    (Vec::new(), name_span.end..name_span.end)
+                }
                 _ => todo!(),
             },
             _ => todo!(),
@@ -585,20 +601,21 @@ impl Declarations {
         spans
             .into_iter()
             .map(|span| self.unresolved.create_type_ref(&span))
-            .collect()
+            .collect_vec()
+            .spanned(span)
     }
 
     pub fn insert_function(&mut self, reference: &SpannedReference) -> Result<(), Error> {
         let unresolved = reference.clone();
-        let reference = self.unresolved.resolve(&reference.despan());
+        let reference = self.unresolved.resolve(&reference);
 
-        if self.get_function(&reference).is_some() {
+        if self.get_function(&reference.concrete).is_some() {
             return Ok(());
         }
 
         let declaration = self
             .unresolved
-            .get(reference.id)
+            .get(reference.concrete.id)
             .ok_or_else(|| todo!("internal error?: func not initialised"))?;
 
         let Declaration::Resolved(declaration, scope) = declaration else {
@@ -620,12 +637,11 @@ impl Declarations {
                 //     reference.generics.len(),
                 //     function.generic_parameters.value.generics.len()
                 // );
-                dbg!(&reference.generics);
                 Function::Internal(function::Internal::new(
                     function.clone(),
                     self,
                     *scope,
-                    reference.generics.clone(),
+                    reference.concrete.generics.clone(),
                 )?)
             }
             _ => {
@@ -640,7 +656,7 @@ impl Declarations {
         };
 
         self.concrete_functions
-            .insert(&reference, Arc::new(function), &self.unresolved);
+            .insert(&reference.concrete, Arc::new(function), &self.unresolved);
 
         Ok(())
     }
@@ -687,25 +703,25 @@ impl Declarations {
             return Ok(());
         }
 
-        let expected = self.unresolved.resolve(&expected.despan());
-        let found = self.unresolved.resolve(&found.despan());
+        let expected = self.unresolved.resolve(&expected);
+        let found = self.unresolved.resolve(&found);
 
-        dbg!(&self.unresolved.get(expected.id));
-        dbg!(&self.unresolved.get(found.id));
-
-        if expected.id == found.id {
-            if expected.generics.len() != found.generics.len() {
+        if expected.concrete.id == found.concrete.id {
+            if expected.concrete.generics.value.len() != found.concrete.generics.value.len() {
                 return Err(Error {
                     span: todo!(),
                     kind: errors::Kind::MismatchedGenericArguments {
-                        arguments: found.generics.len(),
-                        parameters: expected.generics.len(),
+                        arguments: found.concrete.generics.value.len(),
+                        parameters: expected.concrete.generics.value.len(),
                         declaration: todo!("is this error internal"),
                     },
                 });
             }
 
-            for (expected, found) in iter::zip(&expected.generics, &found.generics) {
+            for (expected, found) in iter::zip(
+                &expected.concrete.generics.value,
+                &found.concrete.generics.value,
+            ) {
                 self.assert_equivalent(expected, found)?;
             }
 
@@ -714,10 +730,10 @@ impl Declarations {
 
         Err(Error {
             kind: errors::Kind::MismatchedTypes {
-                expected: expected.clone(),
-                found: found.clone(),
+                expected: expected.concrete.clone(),
+                found: found.concrete.clone(),
             },
-            span: found.span,
+            span: found.concrete.span,
         })
     }
 

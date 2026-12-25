@@ -1,5 +1,5 @@
 use super::{Store, Typed};
-use crate::declarations::{Declarations, Reference, ScopeId};
+use crate::declarations::{Declarations, Reference, ScopeId, SpannedReference};
 use crate::hir::{BinaryIntrinsic, Expression};
 use crate::{declarations, errors, function, hir, Error};
 use cranelift::prelude::*;
@@ -29,11 +29,11 @@ enum Constraint {
     StructField {
         field: Spanned<parser::Ident>,
         expression: hir::Typed<hir::Expression>,
-        struct_type: Reference,
+        struct_type: SpannedReference,
     },
     ArrayLength {
         expected_length: u32,
-        array_type: Reference,
+        array_type: SpannedReference,
     },
     VoidExpression {
         expression: hir::Typed<hir::Expression>,
@@ -71,7 +71,6 @@ impl Constraint {
                 expected_length,
                 array_type,
             } => {
-                let span = array_type.span.clone();
                 let array_type = declarations.insert_layout(array_type)?;
                 let Some(array_type) = array_type else {
                     return Ok(false);
@@ -79,7 +78,7 @@ impl Constraint {
                 let array_type = array_type.expect_array()?;
                 declarations
                     .unresolved
-                    .check_length(*expected_length, array_type.length.spanned(span))?;
+                    .check_length(*expected_length, array_type.length.clone())?;
             }
             Self::VoidExpression { expression } => {
                 let void = declarations.unresolved.void(&expression.span());
@@ -93,8 +92,8 @@ impl Constraint {
 pub struct Builder<'a> {
     declarations: &'a mut declarations::Declarations,
     scope: ScopeId,
-    return_type: Reference,
-    variables: HashMap<VariableId, Reference>,
+    return_type: SpannedReference,
+    variables: HashMap<VariableId, SpannedReference>,
     local_scopes: Vec<HashMap<String, Variable>>,
     constraints: Vec<Constraint>,
     new_variable_index: usize,
@@ -105,7 +104,7 @@ impl<'a> Builder<'a> {
     pub fn new(
         declarations: &'a mut Declarations,
         function: &'a function::Internal,
-        parameters: Vec<(Spanned<parser::Ident>, Variable, Reference)>,
+        parameters: Vec<(Spanned<parser::Ident>, Variable, SpannedReference)>,
     ) -> Self {
         let mut variables = HashMap::new();
         let mut scope = HashMap::new();
@@ -377,7 +376,7 @@ impl<'a> Builder<'a> {
         }))
         .typed(self.declarations, span);
 
-        let func_reference = Reference {
+        let func_reference = SpannedReference {
             id: declaration,
             generics,
             span: callable_span,
@@ -509,7 +508,7 @@ impl<'a> Builder<'a> {
                     generics: self
                         .declarations
                         .unresolved
-                        .build_generics(&generixed.generics.value.0, self.scope)?,
+                        .build_generics(&generixed.generics, self.scope)?,
                 }))
                 .typed(self.declarations, expression.span))
             }

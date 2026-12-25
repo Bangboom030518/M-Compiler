@@ -6,6 +6,7 @@ use cranelift::codegen::ir::immediates::Offset32;
 use cranelift::prelude::*;
 use cranelift_module::{FuncId, Module};
 use isa::CallConv;
+use itertools::Itertools;
 use parser::PrimitiveKind;
 use std::hash::{Hash, Hasher};
 use std::sync::OnceLock;
@@ -153,13 +154,18 @@ impl Internal {
         function: parser::top_level::Function,
         declarations: &mut Declarations,
         scope: ScopeId,
-        generic_arguments: Vec<Reference>,
+        generic_arguments: Spanned<Vec<SpannedReference>>,
     ) -> Result<Self, Error> {
         let symbol = if function.generic_parameters.value.generics.is_empty() {
             function.name.value.0.clone()
         } else {
             let mut hasher = std::hash::DefaultHasher::new();
-            generic_arguments.hash(&mut hasher);
+            generic_arguments
+                .value
+                .iter()
+                .map(|reference| reference.despan())
+                .collect_vec()
+                .hash(&mut hasher);
             format!("{}[{}]", function.name.value.0, hasher.finish())
         };
 

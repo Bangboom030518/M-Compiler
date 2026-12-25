@@ -69,7 +69,7 @@ pub struct Store {
 #[derive(Debug, Clone)]
 pub struct Generixed {
     pub expression: Typed<Expression>,
-    pub generics: Vec<Reference>,
+    pub generics: Spanned<Vec<SpannedReference>>,
 }
 
 #[derive(Debug, Clone)]
@@ -91,7 +91,7 @@ pub enum Expression {
     GlobalAccess(declarations::Id),
     Generixed(Box<Generixed>),
     AssertType(Box<Typed<Expression>>),
-    SizeOf(Reference),
+    SizeOf(SpannedReference),
 }
 
 impl Expression {

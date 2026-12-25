@@ -4,7 +4,7 @@ use cranelift::codegen::ir::immediates::Offset32;
 use cranelift::codegen::isa::TargetIsa;
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokenizer::Span;
+use tokenizer::{Span, Spanned};
 
 #[derive(Clone, Debug)]
 pub struct Field {
@@ -30,9 +30,9 @@ impl Array {
         let element_type = declarations.insert_layout_initialised(&self.element_type)?;
         let length = declarations
             .unresolved
-            .get_initialised_length(self.length, &self.generics_span)?;
+            .get_initialised_length(self.length.clone())?;
         let length = u32::try_from(length).map_err(|_| Error {
-            span: self.length.span,
+            span: self.length.span.clone(),
             kind: errors::Kind::LengthTooBig,
         })?;
         let size = element_type.size(declarations)? * length;

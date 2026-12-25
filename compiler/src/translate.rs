@@ -9,7 +9,7 @@ use cranelift_module::Module;
 use parser::expression::IntrinsicOperator;
 use parser::PrimitiveKind;
 use std::sync::Arc;
-use tokenizer::Span;
+use tokenizer::{AsSpanned, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BranchStatus<T> {
@@ -147,7 +147,7 @@ where
             else_branch,
         }: hir::If,
         layout: &Layout,
-        found: &Reference,
+        found: &SpannedReference,
     ) -> Result<BranchStatus<Option<Value>>, Error> {
         let condition_type = self
             .declarations
@@ -617,7 +617,7 @@ where
         &mut self,
         string: &str,
         layout: &Layout,
-        type_ref: &Reference,
+        type_ref: &SpannedReference,
     ) -> Result<BranchStatus<Value>, Error> {
         let data = self
             .module
@@ -637,7 +637,7 @@ where
         let length = self
             .declarations
             .unresolved
-            .get_initialised_length(array.length, &type_ref.span)?;
+            .get_initialised_length(array.length.clone())?;
         let element_type = self
             .declarations
             .insert_layout_initialised(&array.element_type)?;
@@ -679,7 +679,7 @@ where
         &mut self,
         value: u64,
         layout: &Layout,
-        type_ref: &Reference,
+        type_ref: &SpannedReference,
     ) -> Result<BranchStatus<Option<Value>>, Error> {
         let Layout::Primitive(primitive) = layout else {
             return Err(Error {
@@ -869,7 +869,7 @@ where
                 let length = self
                     .declarations
                     .unresolved
-                    .get_initialised_length(id, &span)?;
+                    .get_initialised_length(id.spanned(span))?;
 
                 // TODO: strictness: lengths must be usize?
                 self.integer_const(length.into(), &layout?, &expression.type_ref)?

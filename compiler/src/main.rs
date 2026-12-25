@@ -3,7 +3,7 @@
 
 use cranelift::prelude::*;
 use cranelift_module::Module;
-use declarations::{Declarations, Function, Reference};
+use declarations::{Declarations, Function, Reference, SpannedReference};
 pub use errors::Error;
 use std::collections::HashSet;
 use std::io::Write;
@@ -37,19 +37,19 @@ impl<M> CraneliftContext<M> {
 }
 
 struct FunctionCompiler {
-    to_compile: Vec<Reference>,
+    to_compile: Vec<SpannedReference>,
     compiled: HashSet<Reference>,
 }
 
 impl FunctionCompiler {
-    fn new(entry_function: Reference) -> Self {
+    fn new(entry_function: SpannedReference) -> Self {
         Self {
             to_compile: vec![entry_function],
             compiled: HashSet::new(),
         }
     }
 
-    fn push(&mut self, func: Reference) {
+    fn push(&mut self, func: SpannedReference) {
         self.to_compile.push(func);
     }
 
@@ -63,8 +63,8 @@ impl FunctionCompiler {
                 break;
             };
 
-            let func_ref = declarations.unresolved.resolve(&func_ref);
-            if self.compiled.contains(&func_ref) {
+            let func_ref = declarations.unresolved.resolve(&func_ref).concrete;
+            if self.compiled.contains(&func_ref.despan()) {
                 continue;
             }
 
@@ -80,7 +80,7 @@ impl FunctionCompiler {
 
             internal.compile(declarations, context, self)?;
 
-            self.compiled.insert(func_ref);
+            self.compiled.insert(func_ref.despan());
         }
 
         Ok(())
@@ -179,9 +179,10 @@ fn main() {
         .unresolved
         .lookup(&main_ref, declarations::TOP_LEVEL_SCOPE)
         .expect("no main function");
-    let main_ref = declarations::Reference {
+    let main_ref = declarations::SpannedReference {
         id: main_ref,
-        generics: Vec::new(),
+        generics: Vec::new().spanned(0..0),
+        span: 0..0,
     };
 
     declarations
