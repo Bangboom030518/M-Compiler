@@ -666,6 +666,8 @@ impl Declarations {
         expected: &SpannedReference,
         found: &SpannedReference,
     ) -> Result<(), Error> {
+        let expected = self.unresolved.resolve(expected).concrete;
+        let found = self.unresolved.resolve(found).concrete;
         if !self.unresolved.is_initialised(found.id) {
             self.unresolved
                 .initialise(found.id, Declaration::Alias(expected.clone()));
@@ -677,7 +679,7 @@ impl Declarations {
         }
 
         if let (Some(expected), Some(found)) =
-            (self.insert_layout(expected)?, self.insert_layout(found)?)
+            (self.insert_layout(&expected)?, self.insert_layout(&found)?)
         {
             if expected.is_void() && found.is_void() {
                 return Ok(());
@@ -686,7 +688,7 @@ impl Declarations {
 
         // TODO: what if its a void but its still a secret locked away from the light???
         if self
-            .insert_layout(expected)?
+            .insert_layout(&expected)?
             .map(|layout| layout.is_void())
             .unwrap_or_default()
         {

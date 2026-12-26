@@ -1,0 +1,59 @@
+function u0:0() -> i32 windows_fastcall {
+    ss0 = explicit_slot 4
+    ss1 = explicit_slot 4
+    ss2 = explicit_slot 4
+    ss3 = explicit_slot 4
+    ss4 = explicit_slot 4
+    sig0 = (i32, i32) -> i32 windows_fastcall
+    sig1 = (i32) -> i32 windows_fastcall
+    fn0 = colocated u0:1 sig0
+    fn1 = u0:2 sig1
+
+block0:
+    v0 = iconst.i32 2
+    v14 = stack_addr.i64 ss0
+    store notrap v0, v14  ; v0 = 2
+    v1 = stack_addr.i64 ss0
+    v2 = load.i32 v1
+    v3 = iconst.i32 2
+    v15 = stack_addr.i64 ss1
+    store notrap v3, v15  ; v3 = 2
+    v4 = stack_addr.i64 ss1
+    v5 = load.i32 v4
+    v6 = call fn0(v2, v5)
+    v16 = stack_addr.i64 ss2
+    store notrap v6, v16
+    v7 = stack_addr.i64 ss2
+    v8 = load.i32 v7
+    v9 = call fn1(v8)
+    v17 = stack_addr.i64 ss3
+    store notrap v9, v17
+    v10 = stack_addr.i64 ss3
+    v11 = iconst.i32 0
+    v18 = stack_addr.i64 ss4
+    store notrap v11, v18  ; v11 = 0
+    v12 = stack_addr.i64 ss4
+    v13 = load.i32 v12
+    return v13
+}
+function u0:0(i32, i32) -> i32 windows_fastcall {
+    ss0 = explicit_slot 4
+    ss1 = explicit_slot 4
+    ss2 = explicit_slot 4
+
+block0(v0: i32, v1: i32):
+    v9 = stack_addr.i64 ss0
+    store notrap v0, v9
+    v2 = stack_addr.i64 ss0
+    v10 = stack_addr.i64 ss1
+    store notrap v1, v10
+    v3 = stack_addr.i64 ss1
+    v4 = load.i32 v2
+    v5 = load.i32 v3
+    v6 = iadd v4, v5
+    v11 = stack_addr.i64 ss2
+    store notrap v6, v11
+    v7 = stack_addr.i64 ss2
+    v8 = load.i32 v7
+    return v8
+}

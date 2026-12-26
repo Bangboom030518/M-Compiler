@@ -1,4 +1,5 @@
 type UInt32 @u32 end
+type UInt8 @u8 end
 
 fn print_int @extern("print_int", fn(UInt32) UInt32)
 
