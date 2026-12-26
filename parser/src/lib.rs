@@ -9,7 +9,6 @@
         clippy::dbg_macro,
     )
 )]
-#![feature(assert_matches, iter_collect_into, if_let_guard)]
 
 pub use expression::{Expression, Literal};
 use parser::{Error, Parser};

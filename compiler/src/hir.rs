@@ -1,4 +1,4 @@
-use crate::declarations::{self, Declarations, Reference, SpannedReference};
+use crate::declarations::{self, Declarations, SpannedReference};
 pub use builder::Builder;
 use builder::VariableId;
 use parser::expression::IntrinsicOperator;
@@ -90,7 +90,6 @@ pub enum Expression {
     LocalAccess(VariableId),
     GlobalAccess(declarations::Id),
     Generixed(Box<Generixed>),
-    AssertType(Box<Typed<Expression>>),
     SizeOf(SpannedReference),
 }
 

@@ -1,6 +1,5 @@
-use crate::declarations::{Declarations, Reference, SpannedReference};
+use crate::declarations::{Declarations, SpannedReference};
 use crate::function::AGGREGATE_PARAM_VARIABLE;
-use crate::hir::Typed;
 use crate::layout::Layout;
 use crate::{errors, hir, Error, FunctionCompiler};
 use cranelift::codegen::ir::immediates::Offset32;
@@ -9,7 +8,7 @@ use cranelift_module::Module;
 use parser::expression::IntrinsicOperator;
 use parser::PrimitiveKind;
 use std::sync::Arc;
-use tokenizer::{AsSpanned, Span};
+use tokenizer::AsSpanned;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BranchStatus<T> {
@@ -147,7 +146,6 @@ where
             else_branch,
         }: hir::If,
         layout: &Layout,
-        found: &SpannedReference,
     ) -> Result<BranchStatus<Option<Value>>, Error> {
         let condition_type = self
             .declarations
@@ -234,6 +232,7 @@ where
     ) -> Result<BranchStatus<Value>, Error> {
         let span = type_ref.span.clone();
         let input_type_ref = binary.left.type_ref.clone();
+        let left_span = binary.left.span();
         let Layout::Primitive(input_type) = self
             .declarations
             .insert_layout_initialised(&input_type_ref)?
@@ -313,7 +312,7 @@ where
             | IntrinsicOperator::Div
             | IntrinsicOperator::Cmp(_) => {
                 return Err(Error {
-                    span: todo!("argument span"),
+                    span: left_span,
                     kind: errors::Kind::TypeConstraintViolation {
                         constraint: errors::TypeConstraint::Number,
                         found: input_type_ref,
@@ -814,9 +813,7 @@ where
             hir::Expression::BinaryIntrinsic(binary) => self
                 .binary_intrinsic(*binary, &layout?, &expression.type_ref)?
                 .map_some(),
-            hir::Expression::If(r#if) => {
-                self.translate_if(*r#if, &layout?, &expression.type_ref)?
-            }
+            hir::Expression::If(r#if) => self.translate_if(*r#if, &layout?)?,
             hir::Expression::FieldAccess(access) => {
                 // TODO: ignore layout?
                 self.field_access(*access, &layout?)?
@@ -883,7 +880,6 @@ where
                 // TODO: strictness: sizes must be usize?
                 self.integer_const(size.into(), &layout?, &expression.type_ref)?
             }
-            hir::Expression::AssertType(inner) => self.expression(*inner)?,
         };
 
         Ok(value)

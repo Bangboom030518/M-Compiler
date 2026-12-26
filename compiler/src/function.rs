@@ -1,4 +1,4 @@
-use crate::declarations::{Declarations, Reference, ScopeId, SpannedReference};
+use crate::declarations::{Declarations, ScopeId, SpannedReference};
 use crate::layout::Layout;
 use crate::translate::{BranchStatus, Translator};
 use crate::{errors, CraneliftContext, Error};
@@ -16,7 +16,6 @@ use tokenizer::{AsSpanned, Spanned};
 pub struct MSignature {
     pub parameters: Vec<SpannedReference>,
     pub return_type: SpannedReference,
-    pub name: Spanned<parser::Ident>,
     pub symbol: String,
     pub scope: ScopeId,
     linkage: cranelift_module::Linkage,
@@ -29,7 +28,6 @@ impl MSignature {
         parameters: &[Spanned<parser::Type>],
         return_type: &Spanned<parser::Type>,
         declarations: &mut Declarations,
-        name: Spanned<parser::Ident>,
         symbol: String,
         scope: ScopeId,
         call_conv: Option<CallConv>,
@@ -44,7 +42,6 @@ impl MSignature {
         Ok(Self {
             parameters,
             return_type,
-            name,
             call_conv,
             scope,
             symbol,
@@ -128,7 +125,6 @@ impl External {
             &function.parameters,
             &function.return_type,
             declarations,
-            function.name,
             function.symbol.value,
             scope,
             Some(call_conv),
@@ -209,7 +205,6 @@ impl Internal {
             parameter_types,
             &return_type,
             declarations,
-            function.name,
             symbol,
             scope,
             None,

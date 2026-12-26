@@ -729,9 +729,6 @@ impl Declarations {
 
             return Ok(());
         }
-        // dbg!(std::backtrace::Backtrace())
-        dbg!(&expected);
-        dbg!(&found);
 
         Err(Error {
             kind: errors::Kind::MismatchedTypes {
